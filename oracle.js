@@ -1,0 +1,278 @@
+/* Оракул — онлайн-расклады. Сейчас: Кумалак (41 камень). Подключается в материале строкой [[oracle:kumalak]],
+   кнопка методического пособия — строкой [[manual:kumalak]] */
+(function(){
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+  const ctx = () => (window.BLANKS_CTX ? window.BLANKS_CTX() : { lang:"ru" });
+  const fmt = (s, o) => String(s).replace(/\{(\w+)\}/g, (_, k) => o[k] != null ? o[k] : "");
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+
+  /* делим n камней на k кучек «на глаз»: примерно поровну, но не точно, в каждой минимум 1 */
+  function splitPile(n, k){
+    for (;;) {
+      const w = Array.from({ length:k }, () => 0.6 + Math.random() * 0.8);
+      const sum = w.reduce((a, b) => a + b, 0);
+      const parts = w.map(x => Math.max(1, Math.round(n * x / sum)));
+      const diff = n - parts.reduce((a, b) => a + b, 0);
+      parts[rnd(0, k - 1)] += diff;
+      if (parts.every(p => p >= 1)) return parts;
+    }
+  }
+  const restOf = (n, by) => (n % by === 0 ? by : n % by);
+
+  /* полный расчёт большого расклада */
+  function computeBig(){
+    let pile = 41; const rounds = [];
+    for (let r = 0; r < 3; r++) {
+      const parts = splitPile(pile, 3);
+      const rests = parts.map(p => restOf(p, 4));
+      const back = pile - rests.reduce((a, b) => a + b, 0);
+      rounds.push({ pile, parts, rests, back });
+      pile = back;
+      if (r === 0 && rests.join("-") === "3-3-3") return { rounds, gold:true };
+    }
+    return { rounds, gold:false, last:pile, lastRest:restOf(pile, 3) };
+  }
+
+  /* ---------- оформление ---------- */
+  const CSS = `
+.kum{margin:14px 0 24px}
+.kum-modes{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.kum-modes button{background:transparent;border:1px solid var(--line,rgba(217,178,95,.5));color:var(--gold,#f5d796);border-radius:18px;padding:7px 14px;cursor:pointer;font-size:14px}
+.kum-modes button.on{background:linear-gradient(135deg,var(--btn1,#6a4fd0),var(--btn2,#3c2c8a));border-color:var(--gold,#f5d796);color:#fff}
+.kum-hint{color:var(--muted,#c3b9e6);font-size:14px;margin:4px 0 10px}
+.kum textarea{width:100%;min-height:58px;border-radius:12px;border:1px solid var(--line,rgba(217,178,95,.5));background:var(--input,rgba(0,0,0,.25));color:var(--text,#f3efff);padding:10px 12px;font:inherit;resize:vertical;box-sizing:border-box}
+.kum-btns{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+.kum-board{position:relative;width:100%;max-width:560px;height:500px;margin:6px auto 0;border-radius:18px;border:1px solid var(--line-soft,rgba(217,178,95,.22));
+  background:radial-gradient(ellipse at 50% 20%,rgba(140,110,240,.22),rgba(0,0,0,.25) 70%);overflow:hidden;user-select:none}
+.kum-cap{position:absolute;left:10px;right:10px;top:8px;text-align:center;color:var(--gold,#f5d796);font-size:14px;line-height:1.35;min-height:38px;z-index:3}
+.kum-stone{position:absolute;width:13px;height:13px;margin:-6.5px 0 0 -6.5px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#f3e3c0,#b98b4e 55%,#6b4a24);box-shadow:0 1px 2px rgba(0,0,0,.6);
+  transition:left .55s ease,top .55s ease,opacity .4s ease,transform .4s ease;z-index:2}
+.kum-stone.out{opacity:0;transform:scale(.3)}
+.kum-pl{position:absolute;transform:translateX(-50%);color:var(--muted,#c3b9e6);font-size:13px;z-index:3;white-space:nowrap}
+.kum-pl b{color:var(--gold,#f5d796);font-size:16px}
+.kum-pick{position:absolute;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:2px dashed var(--gold,#f5d796);background:rgba(217,178,95,.08);cursor:pointer;z-index:4;animation:kumPulse 1.4s ease-in-out infinite}
+@keyframes kumPulse{0%,100%{box-shadow:0 0 0 0 rgba(217,178,95,.35)}50%{box-shadow:0 0 0 10px rgba(217,178,95,0)}}
+.kum-cell{position:absolute;width:76px;height:62px;margin:-31px 0 0 -38px;border-radius:12px;border:1px solid var(--line,rgba(217,178,95,.5));background:rgba(20,17,58,.55);z-index:1}
+.kum-cell i{position:absolute;left:6px;top:3px;font-style:normal;font-size:11px;color:var(--muted,#c3b9e6)}
+.kum-cell em{position:absolute;right:6px;bottom:3px;font-style:normal;font-size:16px;color:var(--gold,#f5d796)}
+.kum-cell.odd{box-shadow:0 0 12px rgba(245,215,150,.45)}
+.kum-lbl{position:absolute;font-size:11px;color:var(--muted,#c3b9e6);z-index:1;white-space:nowrap}
+.kum-res{margin-top:16px}
+.kum-res h3{color:var(--gold,#f5d796);font-weight:normal;margin:18px 0 6px;font-size:18px}
+.kum-res .kum-q{font-style:italic;color:var(--muted,#c3b9e6)}
+.kum-row{display:flex;gap:12px;align-items:flex-start;margin:8px 0}
+.kum-code{flex:0 0 auto;min-width:64px;text-align:center;padding:4px 8px;border-radius:10px;border:1px solid var(--line,rgba(217,178,95,.5));color:var(--gold,#f5d796);font-size:17px}
+.kum-sign{border:1px solid var(--gold,#f5d796);background:rgba(217,178,95,.10);border-radius:12px;padding:10px 14px;margin:8px 0}
+.kum-res ul{padding-left:20px;margin:6px 0}.kum-res li{margin:4px 0}
+.kum-disc{margin-top:18px;border:1px solid rgba(217,178,95,.4);border-radius:12px;padding:10px 14px;color:var(--muted,#c3b9e6);font-size:14px}
+@media (max-width:480px){.kum-board{height:490px}.kum-cell{width:66px;height:56px;margin:-28px 0 0 -33px}}
+`;
+  function style(){ if (document.getElementById("kum-style")) return; const s = document.createElement("style"); s.id = "kum-style"; s.textContent = CSS; document.head.appendChild(s); }
+
+  /* ---------- доска с анимацией ---------- */
+  function Board(el, T, fast){
+    const W = () => el.clientWidth, H = () => el.clientHeight;
+    const stones = []; let speed = 1;
+    const cap = document.createElement("div"); cap.className = "kum-cap"; el.appendChild(cap);
+    const self = {
+      skip(){ speed = 0; },
+      get fast(){ return speed === 0; },
+      caption(s){ cap.textContent = s; },
+      async wait(ms){ if (speed) await sleep(ms); },
+      placeSmall(list, cx, cy){ list.forEach((s, i) => { const [x, y] = self.spot(cx, cy, i, 4.4); s.style.left = x + "px"; s.style.top = y + "px"; }); },
+      spot(cx, cy, i, spread){ const a = i * 2.399, r = (spread || 6.2) * Math.sqrt(i + 0.5); return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; },
+      add(n, cx, cy){ for (let i = 0; i < n; i++) { const s = document.createElement("div"); s.className = "kum-stone"; const [x, y] = self.spot(cx, cy, i); s.style.left = x + "px"; s.style.top = y + "px"; el.appendChild(s); stones.push(s); } },
+      place(list, cx, cy){ list.forEach((s, i) => { const [x, y] = self.spot(cx, cy, i); s.style.left = x + "px"; s.style.top = y + "px"; }); },
+      placeCell(list, cx, cy){ const pos = [[-17,-6],[1,-6],[-17,12],[1,12]]; list.forEach((s, i) => { const p = pos[i] || [0,0]; s.style.left = (cx + p[0]) + "px"; s.style.top = (cy + p[1]) + "px"; }); },
+      label(x, y, html, cls){ const d = document.createElement("div"); d.className = cls || "kum-pl"; d.style.left = x + "px"; d.style.top = y + "px"; d.innerHTML = html; el.appendChild(d); return d; },
+      W, H, stones, el
+    };
+    return self;
+  }
+
+  function cellsGeom(b){
+    const w = b.W(), cw = w < 420 ? 74 : 86, ch = 66, x0 = w / 2, y0 = 336;
+    const pos = {}; for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) pos[r * 3 + c + 1] = [x0 + (c - 1) * cw, y0 + (r - 1) * ch];
+    return { pos, cw, ch, x0, y0 };
+  }
+
+  async function animateBig(b, res, T){
+    const w = b.W(), pileY = 118, cx = w / 2;
+    const px = [w * 0.17, w * 0.5, w * 0.83];
+    const g = cellsGeom(b);
+    const cellEls = {};
+    for (let i = 1; i <= 9; i++) { const d = document.createElement("div"); d.className = "kum-cell"; d.style.left = g.pos[i][0] + "px"; d.style.top = g.pos[i][1] + "px"; d.innerHTML = `<i>${i}</i><em></em>`; b.el.appendChild(d); cellEls[i] = d; }
+    // ряды и столбцы
+    const rowNames = [T.ui.rowT, T.ui.rowM, T.ui.rowB], colNames = [T.ui.colL, T.ui.colM, T.ui.colR];
+    const lblHost = [];
+    rowNames.forEach((n, r) => lblHost.push(b.label(g.pos[r * 3 + 1][0] - g.cw / 2 - 4, g.pos[r * 3 + 1][1] - 7, esc(n), "kum-lbl")));
+    lblHost.forEach(l => { l.style.transform = "translateX(-100%)"; });
+    colNames.forEach((n, c) => { const l = b.label(g.pos[7 + c][0], g.pos[7 + c][1] + 36, esc(n), "kum-lbl"); l.style.transform = "translateX(-50%)"; });
+
+    let pool = b.stones.slice();               // камни в общей кучке (по центру)
+    for (let r = 0; r < res.rounds.length; r++) {
+      const rd = res.rounds[r];
+      b.caption(fmt(T.ui.split3, { r:r + 1, n:rd.pile }));
+      const piles = []; let k = 0;
+      rd.parts.forEach((p, i) => { piles.push(pool.slice(k, k + p)); k += p; });
+      piles.forEach((pl, i) => b.place(pl, px[i], pileY));
+      const labs = piles.map((pl, i) => b.label(px[i], pileY + 42, `<b>${pl.length}</b>`));
+      await b.wait(1300);
+      b.caption(T.ui.take4);
+      const back = [];
+      // убираем по 4 из каждой кучки по очереди, отложенные собираются в центр
+      let busy = true;
+      while (busy) {
+        busy = false;
+        for (let i = 0; i < 3; i++) {
+          if (piles[i].length > 4) {
+            busy = true;
+            const four = piles[i].splice(piles[i].length - 4, 4);
+            back.push(...four);
+            b.placeSmall(back, cx, 210);
+            b.place(piles[i], px[i], pileY);
+            labs[i].innerHTML = `<b>${piles[i].length}</b>`;
+            await b.wait(330);
+          }
+        }
+      }
+      await b.wait(500);
+      b.caption(fmt(T.ui.toRow, { row:T.ui.rowName[r] }));
+      piles.forEach((pl, i) => { const n = r * 3 + i + 1; b.placeCell(pl, g.pos[n][0], g.pos[n][1]); cellEls[n].querySelector("em").textContent = pl.length; if (pl.length % 2) cellEls[n].classList.add("odd"); });
+      labs.forEach(l => l.remove());
+      await b.wait(1000);
+      if (res.gold && r === 0) { b.caption(T.ui.gold); back.forEach(s => s.classList.add("out")); return; }
+      b.caption(fmt(T.ui.gather, { n:back.length }));
+      b.place(back, cx, pileY);
+      pool = back;
+      await b.wait(1000);
+    }
+    // последняя кучка: убираем по 3
+    b.caption(fmt(T.ui.lastTake, { n:pool.length }));
+    const lab = b.label(cx, pileY + 44, `<b>${pool.length}</b>`);
+    const rest = pool.slice();
+    while (rest.length > 3) { const three = rest.splice(rest.length - 3, 3); three.forEach(s => s.classList.add("out")); b.place(rest, cx, pileY); lab.innerHTML = `<b>${rest.length}</b>`; await b.wait(260); }
+    b.caption(fmt(T.ui.lastRest, { r:rest.length }));
+    rest.forEach(s => { s.style.transform = "scale(1.5)"; });
+  }
+
+  async function animateQuick(b, k, T, pickHost){
+    const w = b.W(), y = 200, xs = [w * 0.28, w * 0.72];
+    const parts = splitPile(41, 2);
+    b.caption(T.ui.split2);
+    const piles = [b.stones.slice(0, parts[0]), b.stones.slice(parts[0])];
+    piles.forEach((pl, i) => b.place(pl, xs[i], y));
+    const labs = piles.map((pl, i) => b.label(xs[i], y + 66, `<b>${pl.length}</b>`));
+    await b.wait(1100);
+    b.caption(T.ui.choose);
+    const choice = await new Promise(resolve => {
+      const zones = xs.map((x, i) => { const z = document.createElement("div"); z.className = "kum-pick"; z.style.left = x + "px"; z.style.top = y + "px"; z.title = i ? T.ui.right : T.ui.left; z.onclick = () => { zones.forEach(q => q.remove()); resolve(i); }; pickHost.appendChild(z); return z; });
+    });
+    const other = piles[1 - choice]; other.forEach(s => s.classList.add("out")); labs[1 - choice].remove();
+    const pl = piles[choice];
+    b.place(pl, w / 2, y); labs[choice].style.left = (w / 2) + "px";
+    await b.wait(700);
+    b.caption(fmt(T.ui.takeK, { k }));
+    while (pl.length > k) { const part = pl.splice(pl.length - k, k); part.forEach(s => s.classList.add("out")); b.place(pl, w / 2, y); labs[choice].innerHTML = `<b>${pl.length}</b>`; await b.wait(240); }
+    b.caption(fmt(T.ui.rest, { r:pl.length }));
+    pl.forEach(s => { s.style.transform = "scale(1.6)"; });
+    return pl.length;
+  }
+
+  /* ---------- текст результата ---------- */
+  function resultHtml(res, T, q){
+    const r = res.rounds, cell = {};
+    r.forEach((rd, i) => rd.rests.forEach((v, j) => { cell[i * 3 + j + 1] = v; }));
+    const code = i => r[i].rests.join("-");
+    let h = `<h3>${esc(T.ui.resTitle)}</h3>`;
+    if (q) h += `<p class="kum-q">${esc(T.ui.yourQ)}: «${esc(q)}»</p>`;
+    const signs = [];
+    if (res.gold) signs.push(T.top["3-3-3"]);
+    if (code(0) === "1-3-1") signs.push(T.peri);
+    if (!res.gold) {
+      const L = cell[1] + cell[4] + cell[7], R = cell[3] + cell[6] + cell[9];
+      if (L % 2 && L === R) signs.push(T.cols);
+    }
+    if (signs.length) h += `<h3>${esc(T.ui.signs)}</h3>` + signs.map(s => `<div class="kum-sign">✨ ${esc(s)}</div>`).join("");
+    if (res.gold) return h;
+    const row = (title, key, i) => `<h3>${esc(title)}</h3><div class="kum-row"><div class="kum-code">${r[i].rests.join(" · ")}</div><div>${esc(T[key][code(i)] || "")}</div></div>`;
+    h += row(T.ui.top, "top", 0) + row(T.ui.mid, "mid", 1) + row(T.ui.bot, "bot", 2);
+    h += `<h3>${esc(T.ui.result)}</h3><div class="kum-row"><div class="kum-code">${res.lastRest}</div><div>${esc(T.rem[res.lastRest])}</div></div>`;
+    const c = T.cells, odd = n => cell[n] % 2 === 1;
+    const keys = [odd(1) ? c.b_odd : c.b_even, odd(2) ? c.h_odd : c.h_even, fmt(c.r, { n:cell[3] }), odd(5) ? c.s_odd : c.s_even, odd(9) ? c.l_odd : c.l_even];
+    const k = Object.values(cell).filter(v => v % 2).length;
+    keys.push(fmt(k >= 6 ? T.odd.many : k >= 4 ? T.odd.mid : T.odd.few, { k }));
+    h += `<h3>${esc(T.ui.keys)}</h3><ul>${keys.map(s => `<li>${esc(s)}</li>`).join("")}</ul>`;
+    const tris = Object.keys(T.tri).filter(t => t.split("-").every(n => odd(+n)));
+    if (tris.length) h += `<h3>${esc(T.ui.tris)}</h3><ul>${tris.map(t => `<li><b>${t.replace(/-/g, " · ")}</b> — ${esc(T.tri[t])}</li>`).join("")}</ul>`;
+    return h;
+  }
+
+  /* ---------- блок кумалака ---------- */
+  function mountKumalak(el){
+    style();
+    const lang = ctx().lang || "ru", T = (window.KUMALAK_TEXTS || {})[lang] || window.KUMALAK_TEXTS.ru;
+    let mode = "big", running = false, board = null;
+    el.innerHTML = `<div class="kum">
+      <div class="kum-modes">
+        <button data-m="big" class="on">${esc(T.ui.modeBig)}</button><button data-m="q3">${esc(T.ui.mode3)}</button><button data-m="q4">${esc(T.ui.mode4)}</button>
+      </div>
+      <div class="kum-hint"></div>
+      <textarea maxlength="300" placeholder="${esc(T.ui.question)}"></textarea>
+      <div class="kum-btns"><button class="btn kum-go">🪨 ${esc(T.ui.start)}</button><button class="btn ghost kum-skip" hidden>${esc(T.ui.skip)}</button></div>
+      <div class="kum-board" hidden></div>
+      <div class="kum-res"></div>
+      <div class="kum-disc">⚠️ ${esc(T.ui.disclaimer)}</div>
+    </div>`;
+    const $ = s => el.querySelector(s);
+    const hint = () => { $(".kum-hint").textContent = mode === "big" ? T.ui.hintBig : fmt(T.ui.hintQuick, { k:mode === "q3" ? 3 : 4 }); };
+    hint();
+    el.querySelectorAll(".kum-modes button").forEach(bt => bt.onclick = () => {
+      if (running) return;
+      mode = bt.dataset.m; el.querySelectorAll(".kum-modes button").forEach(x => x.classList.toggle("on", x === bt)); hint();
+      $(".kum-board").hidden = true; $(".kum-res").innerHTML = ""; $(".kum-go").innerHTML = "🪨 " + esc(T.ui.start);
+    });
+    $(".kum-skip").onclick = () => { if (board) board.skip(); };
+    $(".kum-go").onclick = async () => {
+      if (running) return; running = true;
+      const q = $("textarea").value.trim();
+      const bd = $(".kum-board"); bd.hidden = false; bd.innerHTML = ""; $(".kum-res").innerHTML = "";
+      $(".kum-go").disabled = true; $(".kum-skip").hidden = false;
+      board = Board(bd, T);
+      board.add(41, bd.clientWidth / 2, 118);
+      await sleep(400);
+      try {
+        if (mode === "big") {
+          const res = computeBig();
+          await animateBig(board, res, T);
+          $(".kum-res").innerHTML = resultHtml(res, T, q);
+        } else {
+          const k = mode === "q3" ? 3 : 4;
+          $(".kum-skip").hidden = true;
+          const r = await animateQuick(board, k, T, bd);
+          $(".kum-res").innerHTML = `<h3>${esc(T.ui.resTitle)}</h3>${q ? `<p class="kum-q">${esc(T.ui.yourQ)}: «${esc(q)}»</p>` : ""}<h3>${esc(T.ui.quickRes)}</h3><div class="kum-row"><div class="kum-code">${r}</div><div>${esc(T.rem[r])}</div></div>`;
+        }
+      } finally {
+        running = false; $(".kum-go").disabled = false; $(".kum-skip").hidden = true; $(".kum-go").innerHTML = "🔁 " + esc(T.ui.again);
+        $(".kum-res").scrollIntoView({ behavior:"smooth", block:"start" });
+      }
+    };
+  }
+
+  function mountManual(el){
+    const lang = ctx().lang || "ru", T = (window.KUMALAK_TEXTS || {})[lang] || window.KUMALAK_TEXTS.ru;
+    const id = el.dataset.manual;
+    el.innerHTML = `<p><a class="btn" style="text-decoration:none" href="${esc(id)}-manual-${esc(lang)}.pdf" target="_blank" rel="noopener" download>📄 ${esc(T.ui.manual)}</a></p>`;
+  }
+
+  const RUN = { kumalak: mountKumalak };
+  window.Oracle = {
+    mountAll(root){
+      (root || document).querySelectorAll("[data-oracle]").forEach(el => { if (el.dataset.done) return; el.dataset.done = 1; const f = RUN[el.dataset.oracle]; if (f) f(el); });
+      (root || document).querySelectorAll("[data-manual]").forEach(el => { if (el.dataset.done) return; el.dataset.done = 1; mountManual(el); });
+    },
+    _computeBig: computeBig, _splitPile: splitPile
+  };
+})();

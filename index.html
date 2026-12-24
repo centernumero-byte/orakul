@@ -15,6 +15,8 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="blanks.js?v=1"></script>
 <script src="blanks-orakul.js?v=1"></script>
+<script src="kumalak-texts.js?v=1"></script>
+<script src="oracle.js?v=1"></script>
 <style>
 /* Тема «Звёздный синий и золото» — одна для всех языков */
 :root, html[data-lang="ru"], html[data-lang="kz"], html[data-lang="uz"], html[data-lang="uzl"] {
@@ -325,7 +327,9 @@ document.addEventListener("click", closeLang);
 
 function logoHtml(){ return `<div class="logo"><div class="logo-symbol">${CONFIG.logoSymbol}</div><div><div class="logo-title">${esc(CONFIG.logoTitle[S.lang])}</div><div class="logo-subtitle">${esc(CONFIG.logoSubtitle[S.lang])}</div></div></div>`; }
 function footerHtml(){ const site = CONFIG.site ? ` · <a href="https://${esc(CONFIG.site)}" target="_blank" rel="noopener">${esc(CONFIG.site)}</a>` : "";
-  return `<footer class="foot"><b>${esc(CONFIG.name[S.lang])}</b>${site}<br>© ${new Date().getFullYear()} · ${t("footer")}</footer>`; }
+  const DOCS = { ru:["Договор оферты","Политика конфиденциальности"], kz:["Оферта шарты","Құпиялылық саясаты"], uz:["Оферта шартномаси","Махфийлик сиёсати"] }[S.lang] || ["Договор оферты","Политика конфиденциальности"];
+  const docs = `<br><a href="oferta.html?lang=${S.lang}" target="_blank" rel="noopener">${DOCS[0]}</a> · <a href="privacy-policy.html?lang=${S.lang}" target="_blank" rel="noopener">${DOCS[1]}</a>`;
+  return `<footer class="foot"><b>${esc(CONFIG.name[S.lang])}</b>${site}<br>© ${new Date().getFullYear()} · ${t("footer")}${docs}</footer>`; }
 
 /* ========= Вход и регистрация ========= */
 let authView = "login";
@@ -529,6 +533,10 @@ function textHtml(src){
     if (fm) return figureHtml(fm[2], fm[1]);
     const bm = block.trim().match(/^\[\[blank:([\w-]+)\]\]$/);
     if (bm) return `<div data-blank="${esc(bm[1])}"></div>`;
+    const om = block.trim().match(/^\[\[oracle:([\w-]+)\]\]$/);
+    if (om) return `<div data-oracle="${esc(om[1])}"></div>`;
+    const mm = block.trim().match(/^\[\[manual:([\w-]+)\]\]$/);
+    if (mm) return `<div data-manual="${esc(mm[1])}"></div>`;
     const lines = block.split("\n");
     if (lines.every(l => /^\s*-\s+/.test(l))) return "<ul>" + lines.map(l => "<li>" + inline(l.replace(/^\s*-\s+/, "")) + "</li>").join("") + "</ul>";
     return lines.map(l => /^##\s+/.test(l) ? "<h3>" + inline(l.replace(/^##\s+/, "")) + "</h3>" : null).every(x => x)
@@ -552,6 +560,7 @@ async function renderMaterial(m, id){
       ${x.source ? `<p class="muted" style="margin-top:22px">📚 ${t("srcLabel")}: ${esc(x.source)}</p>` : ""}
     </div>`;
   if (window.Blanks) Blanks.mountAll(m);
+  if (window.Oracle) Oracle.mountAll(m);
 }
 async function toggleFav(id){
   if (S.favs.has(id)) { await sb.from(P + "_favorites").delete().eq("user_id", S.user.id).eq("material_id", id); S.favs.delete(id); }
