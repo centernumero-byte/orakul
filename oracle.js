@@ -261,13 +261,116 @@
     };
   }
 
+
+  /* ---------- Мо: кубик с шестью слогами ---------- */
+  const MO_CSS = `
+.mo{margin:14px 0 24px}
+.mo textarea{width:100%;min-height:58px;border-radius:12px;border:1px solid var(--line,rgba(217,178,95,.5));background:var(--input,rgba(0,0,0,.25));color:var(--text,#f3efff);padding:10px 12px;font:inherit;resize:vertical;box-sizing:border-box}
+.mo-hint{color:var(--muted,#c3b9e6);font-size:14px;margin:4px 0 10px}
+.mo-stage{display:flex;flex-direction:column;align-items:center;gap:14px;margin:16px auto 0;padding:22px 10px;border-radius:18px;border:1px solid var(--line-soft,rgba(217,178,95,.22));
+  background:radial-gradient(ellipse at 50% 30%,rgba(140,110,240,.25),rgba(0,0,0,.25) 70%);max-width:560px}
+.mo-scene{width:120px;height:120px;perspective:600px}
+.mo-cube{width:120px;height:120px;position:relative;transform-style:preserve-3d;transition:transform 1.6s cubic-bezier(.2,.7,.2,1)}
+.mo-face{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;border-radius:16px;border:2px solid var(--gold,#f5d796);
+  background:radial-gradient(circle at 35% 30%,#3a2f8a,#1c1650 70%);color:var(--gold,#f5d796);font-size:34px;letter-spacing:1px;box-shadow:inset 0 0 18px rgba(0,0,0,.5);backface-visibility:hidden}
+.mo-face.f0{transform:translateZ(60px)}.mo-face.f1{transform:rotateY(90deg) translateZ(60px)}.mo-face.f2{transform:rotateY(180deg) translateZ(60px)}
+.mo-face.f3{transform:rotateY(-90deg) translateZ(60px)}.mo-face.f4{transform:rotateX(90deg) translateZ(60px)}.mo-face.f5{transform:rotateX(-90deg) translateZ(60px)}
+.mo-slots{display:flex;gap:12px}
+.mo-slot{min-width:92px;text-align:center;border:1px dashed var(--line,rgba(217,178,95,.5));border-radius:12px;padding:6px 10px;color:var(--muted,#c3b9e6);font-size:12px}
+.mo-slot b{display:block;font-size:24px;color:var(--gold,#f5d796);font-weight:normal;min-height:30px}
+.mo-btns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.mo-res h3{color:var(--gold,#f5d796);font-weight:normal;margin:18px 0 6px;font-size:19px}
+.mo-res .mo-q{font-style:italic;color:var(--muted,#c3b9e6)}
+.mo-name{font-size:22px;color:var(--gold,#f5d796);margin:16px 0 4px}
+.mo-sign{border:1px solid var(--gold,#f5d796);background:rgba(217,178,95,.10);border-radius:12px;padding:10px 14px;margin:10px 0}
+.mo-cat{display:grid;grid-template-columns:minmax(120px,34%) 1fr;gap:4px 14px;padding:8px 0;border-bottom:1px solid var(--line-soft,rgba(217,178,95,.22))}
+.mo-cat b{color:var(--gold,#f5d796);font-weight:normal}
+@media (max-width:520px){.mo-cat{grid-template-columns:1fr}}
+.mo-res ul{padding-left:20px;margin:6px 0}.mo-res li{margin:4px 0}
+.mo-disc{margin-top:18px;border:1px solid rgba(217,178,95,.4);border-radius:12px;padding:10px 14px;color:var(--muted,#c3b9e6);font-size:14px}
+`;
+  const MO_FACES = ["A","R","P","C","N","D"];             // f0 спереди, f1 справа, f2 сзади, f3 слева, f4 сверху, f5 снизу
+  const MO_ROT = { A:[0,0], R:[0,-90], P:[0,-180], C:[0,90], N:[-90,0], D:[90,0] };
+  function mountMo(el){
+    if (!document.getElementById("mo-style")) { const st = document.createElement("style"); st.id = "mo-style"; st.textContent = MO_CSS; document.head.appendChild(st); }
+    const lang = ctx().lang || "ru", T = (window.MO_TEXTS || {})[lang] || window.MO_TEXTS.ru, U = T.ui;
+    el.innerHTML = `<div class="mo">
+      <div class="mo-hint">${esc(U.hint)}</div>
+      <textarea maxlength="300" placeholder="${esc(U.question)}"></textarea>
+      <div class="mo-stage">
+        <div class="mo-scene"><div class="mo-cube">${MO_FACES.map((k, i) => `<div class="mo-face f${i}">${esc(T.syl[k].n)}</div>`).join("")}</div></div>
+        <div class="mo-slots"><div class="mo-slot">${esc(U.first)}<b class="s1"></b></div><div class="mo-slot">${esc(U.second)}<b class="s2"></b></div></div>
+        <div class="mo-btns"><button class="btn mo-go">🎲 ${esc(U.throw1)}</button><button class="btn ghost mo-check" hidden>${esc(U.check)}</button><button class="btn ghost mo-new" hidden>${esc(U.again)}</button></div>
+      </div>
+      <div class="mo-res"></div>
+      <div class="mo-disc">⚠️ ${esc(U.disclaimer)}</div>
+    </div>`;
+    const $ = s => el.querySelector(s), cube = $(".mo-cube");
+    let spins = 0, first = null, pair = null, busy = false;
+    const roll = async () => {
+      const k = MO_FACES[Math.floor(Math.random() * 6)], r = MO_ROT[k];
+      spins += 2 + Math.floor(Math.random() * 2);
+      cube.style.transform = `rotateX(${r[0] + spins * 360}deg) rotateY(${r[1] + spins * 360 + 360}deg)`;
+      await sleep(1700); return k;
+    };
+    const syl = k => T.syl[k].n;
+    function result(code){
+      const a = T.a[code], f = code[0], s2 = code[1];
+      const q = $("textarea").value.trim();
+      let h = q ? `<p class="mo-q">«${esc(q)}»</p>` : "";
+      h += `<div class="mo-name">${esc(syl(f))} · ${esc(syl(s2))} — ${esc(a[0])}</div><p>${esc(a[1])}</p>`;
+      h += `<div class="mo-sign">✨ ${esc(U.sign)}: ${esc(a[2])}</div>`;
+      h += T.cats.map((c, i) => `<div class="mo-cat"><b>${esc(c)}</b><div>${esc(a[3 + i])}</div></div>`).join("");
+      h += `<p class="mo-q" style="margin-top:10px">${esc(U.alt)}: ${esc(a[14])}</p>`;
+      const notes = [];
+      [f, s2].forEach(k => { const x = T.syl[k]; notes.push(`<b>${esc(x.n)}</b> — ${esc(U.element)}: ${esc(x.el)}; ${esc(U.color)}: ${esc(x.col)}; ${esc(U.dir)}: ${esc(x.dir)}; ${esc(x.act)}`); });
+      if (f === "D" && T.pairD[code]) notes.push(esc(T.pairD[code]));
+      if (f === "A") notes.push(esc(T.firstA));
+      if (s2 === "A" && f !== "A") notes.push(esc(T.secondA));
+      if (s2 === "D" && f !== "D") notes.push(esc(T.secondD));
+      h += `<h3>${esc(U.syl)}</h3><ul>${notes.map(n => `<li>${n}</li>`).join("")}</ul>`;
+      return h;
+    }
+    $(".mo-go").onclick = async () => {
+      if (busy) return; busy = true; $(".mo-go").disabled = true;
+      if (!first) {
+        $(".mo-res").innerHTML = "";
+        first = await roll(); $(".s1").textContent = syl(first);
+        $(".mo-go").innerHTML = "🎲 " + esc(U.throw2);
+      } else {
+        const sec = await roll(); $(".s2").textContent = syl(sec);
+        pair = first + sec;
+        $(".mo-res").innerHTML = result(pair);
+        $(".mo-go").hidden = true; $(".mo-check").hidden = false; $(".mo-new").hidden = false;
+        $(".mo-res").scrollIntoView({ behavior:"smooth", block:"start" });
+      }
+      busy = false; $(".mo-go").disabled = false;
+    };
+    $(".mo-check").onclick = async () => {
+      if (busy || !pair) return; busy = true; $(".mo-check").disabled = true;
+      $(".s1").textContent = ""; $(".s2").textContent = "";
+      const a = await roll(); $(".s1").textContent = syl(a);
+      const b = await roll(); $(".s2").textContent = syl(b);
+      const c = a + b, msg = c === pair ? U.checkSame : (c === pair[1] + pair[0] ? U.checkRev : U.checkOther);
+      const old = $(".mo-res .mo-check-res"); if (old) old.remove();
+      $(".mo-res").insertAdjacentHTML("afterbegin", `<div class="mo-sign mo-check-res">🔁 ${esc(U.checkTitle)}: ${esc(syl(a))} · ${esc(syl(b))} — ${esc(msg)}</div>`);
+      $(".mo-res").scrollIntoView({ behavior:"smooth", block:"start" });
+      busy = false; $(".mo-check").disabled = false;
+    };
+    $(".mo-new").onclick = () => {
+      if (busy) return; first = null; pair = null; $(".s1").textContent = ""; $(".s2").textContent = ""; $(".mo-res").innerHTML = ""; $("textarea").value = "";
+      $(".mo-go").hidden = false; $(".mo-go").innerHTML = "🎲 " + esc(U.throw1); $(".mo-check").hidden = true; $(".mo-new").hidden = true;
+    };
+  }
+
   function mountManual(el){
-    const lang = ctx().lang || "ru", T = (window.KUMALAK_TEXTS || {})[lang] || window.KUMALAK_TEXTS.ru;
-    const id = el.dataset.manual;
+    const lang = ctx().lang || "ru", id = el.dataset.manual;
+    const SRC = { kumalak: window.KUMALAK_TEXTS, mo: window.MO_TEXTS, iching: window.ICHING_TEXTS }[id] || window.KUMALAK_TEXTS;
+    const T = SRC[lang] || SRC.ru;
     el.innerHTML = `<p><a class="btn" style="text-decoration:none" href="${esc(id)}-manual-${esc(lang)}.pdf" target="_blank" rel="noopener" download>📄 ${esc(T.ui.manual)}</a></p>`;
   }
 
-  const RUN = { kumalak: mountKumalak };
+  const RUN = { kumalak: mountKumalak, mo: mountMo };
   window.Oracle = {
     mountAll(root){
       (root || document).querySelectorAll("[data-oracle]").forEach(el => { if (el.dataset.done) return; el.dataset.done = 1; const f = RUN[el.dataset.oracle]; if (f) f(el); });
