@@ -369,6 +369,135 @@
     };
   }
 
+
+  /* ===== И цзин ===== */
+  const IC_CSS = `
+.ic{display:flex;flex-direction:column;gap:12px}
+.ic textarea{width:100%;min-height:58px;border-radius:12px;border:1px solid var(--line,rgba(217,178,95,.5));background:var(--input,rgba(0,0,0,.25));padding:10px 12px;resize:vertical}
+.ic-hint{font-size:.92em;opacity:.85}
+.ic-stage{border:1px solid var(--line,rgba(217,178,95,.5));border-radius:18px;padding:16px;background:radial-gradient(circle at 50% 20%,rgba(140,110,240,.25),transparent 60%),rgba(0,0,0,.18);display:flex;flex-direction:column;align-items:center;gap:14px}
+.ic-coins{display:flex;gap:16px;justify-content:center;perspective:600px;min-height:78px}
+.ic-coin{width:68px;height:68px;position:relative;transform-style:preserve-3d;transition:transform 1.1s cubic-bezier(.2,.7,.3,1)}
+.ic-coin div{position:absolute;inset:0;border-radius:50%;display:flex;align-items:center;justify-content:center;backface-visibility:hidden;-webkit-backface-visibility:hidden;font:600 22px Georgia,serif;color:#3a2a07;border:3px solid #b8892f;box-shadow:inset 0 0 0 5px rgba(255,255,255,.25),0 4px 12px rgba(0,0,0,.4)}
+.ic-coin .h{background:radial-gradient(circle at 35% 30%,#fff1c2,#e2b553 55%,#a77a25)}
+.ic-coin .t{background:radial-gradient(circle at 35% 30%,#f4e2b0,#c99a3d 55%,#8c6418);transform:rotateY(180deg)}
+.ic-coin .h::after,.ic-coin .t::after{content:"";position:absolute;width:16px;height:16px;border:2px solid #8c6418;background:rgba(0,0,0,.15)}
+.ic-coin .h span,.ic-coin .t span{position:absolute;bottom:6px;font-size:13px}
+.ic-legend{font-size:.82em;opacity:.8;text-align:center}
+.ic-sum{min-height:22px;color:var(--gold,#f5d796);text-align:center}
+.ic-hexwrap{display:flex;gap:18px;align-items:center;justify-content:center;flex-wrap:wrap}
+.ic-hex{display:flex;flex-direction:column-reverse;gap:9px;width:190px}
+.ic-row{display:grid;grid-template-columns:22px 1fr 22px;align-items:center;gap:8px;height:16px}
+.ic-row .n{font-size:11px;opacity:.6;text-align:right}
+.ic-row .m{color:var(--gold,#f5d796);font-weight:bold;text-align:center}
+.ic-bar{height:14px;display:flex;gap:16px;opacity:0;transform:scaleX(.3);transition:opacity .5s,transform .5s}
+.ic-bar.on{opacity:1;transform:none}
+.ic-bar i{flex:1;border-radius:3px;background:linear-gradient(90deg,#d9b25f,#f5d796,#d9b25f);box-shadow:0 0 8px rgba(245,215,150,.35)}
+.ic-bar.ch i{background:linear-gradient(90deg,#c58bff,#f5d796,#c58bff)}
+.ic-empty{border:1px dashed rgba(217,178,95,.3);border-radius:3px;height:14px}
+.ic-arrow{font-size:26px;color:var(--gold,#f5d796)}
+.ic-res .ic-hexwrap{flex-wrap:nowrap;gap:10px}
+.ic-res .ic-hex{width:120px;gap:7px}
+.ic-res .ic-row{grid-template-columns:14px 1fr 14px;gap:5px;height:13px}
+.ic-res .ic-bar{height:11px;gap:10px}
+.ic-btns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.ic-res h3{margin-top:14px}
+.ic-name{font-size:1.25em;color:var(--gold,#f5d796);font-family:"PT Serif",Georgia,serif}
+.ic-tri{font-size:.88em;opacity:.8;margin:4px 0 8px}
+.ic-line{border-left:3px solid var(--gold2,#d9b25f);padding:6px 12px;margin:8px 0;background:rgba(217,178,95,.07);border-radius:0 10px 10px 0}
+.ic-line b{color:var(--gold,#f5d796);font-weight:normal;display:block;font-size:.9em}
+.ic-q{font-style:italic;opacity:.85}
+.ic-disc{font-size:.85em;opacity:.85;border:1px solid var(--line-soft,rgba(217,178,95,.25));border-radius:12px;padding:10px 12px}
+`;
+  const IC_ORDER = ["111","100","010","001","000","011","101","110"];
+  const IC_KW = [
+    [1,25,6,33,12,44,13,10],[34,51,40,62,16,32,55,54],[5,3,29,39,8,48,63,60],[26,27,4,52,23,18,22,41],
+    [11,24,7,15,2,46,36,19],[9,42,59,53,20,57,37,61],[14,21,64,56,35,50,30,38],[43,17,47,31,45,28,49,58]
+  ];
+  function icNum(bits){ const lo = bits.slice(0,3).join(""), up = bits.slice(3).join(""); return IC_KW[IC_ORDER.indexOf(up)][IC_ORDER.indexOf(lo)]; }
+  function icHexHtml(bits, marks){
+    return `<div class="ic-hex">${bits.map((b, i) => `<div class="ic-row"><span class="n">${i + 1}</span><div class="ic-bar on${marks && marks[i] ? " ch" : ""}">${b ? "<i></i>" : "<i></i><i></i>"}</div><span class="m">${marks && marks[i] ? marks[i] : ""}</span></div>`).join("")}</div>`;
+  }
+  function mountIching(el){
+    if (!document.getElementById("ic-style")) { const st = document.createElement("style"); st.id = "ic-style"; st.textContent = IC_CSS; document.head.appendChild(st); }
+    const lang = ctx().lang || "ru", T = (window.ICHING_TEXTS || {})[lang] || window.ICHING_TEXTS.ru, U = T.ui;
+    const R = window.ICHING_TEXTS.ru;
+    el.innerHTML = `<div class="ic">
+      <div class="ic-hint">${esc(U.hint)}</div>
+      <textarea maxlength="300" placeholder="${esc(U.question)}"></textarea>
+      <div class="ic-stage">
+        <div class="ic-coins">${[0,1,2].map(() => `<div class="ic-coin"><div class="h"><span>3</span></div><div class="t"><span>2</span></div></div>`).join("")}</div>
+        <div class="ic-legend">${esc(U.heads)} · ${esc(U.tails)}</div>
+        <div class="ic-sum"></div>
+        <div class="ic-hexwrap"><div class="ic-hex ic-build">${[0,1,2,3,4,5].map(i => `<div class="ic-row"><span class="n">${i + 1}</span><div class="ic-empty"></div><span class="m"></span></div>`).join("")}</div></div>
+        <div class="ic-btns"><button class="btn ic-go">🪙 ${esc(U.throw)}</button><button class="btn ghost ic-skip" hidden>${esc(U.skip)}</button><button class="btn ghost ic-new" hidden>${esc(U.again)}</button></div>
+      </div>
+      <div class="ic-res"></div>
+      <div class="ic-disc">⚠️ ${esc(U.disclaimer)}</div>
+    </div>`;
+    const $ = s => el.querySelector(s), coins = [...el.querySelectorAll(".ic-coin")];
+    let vals = [], busy = false, turns = [0, 0, 0];
+    const label = () => { $(".ic-go").textContent = "🪙 " + (vals.length ? U.throwN.replace("{n}", vals.length + 1) : U.throw); };
+    function toss(){ return [0,1,2].map(() => Math.random() < .5 ? 3 : 2); }
+    function setLine(i, v){
+      const row = $(".ic-build").children[i], yang = v === 7 || v === 9, ch = v === 6 || v === 9;
+      row.innerHTML = `<span class="n">${i + 1}</span><div class="ic-bar${ch ? " ch" : ""}">${yang ? "<i></i>" : "<i></i><i></i>"}</div><span class="m">${v === 9 ? "○" : v === 6 ? "×" : ""}</span>`;
+      requestAnimationFrame(() => requestAnimationFrame(() => row.querySelector(".ic-bar").classList.add("on")));
+    }
+    async function one(anim){
+      const c = toss(), v = c[0] + c[1] + c[2];
+      if (anim) {
+        coins.forEach((co, k) => { turns[k] += 4 + Math.floor(Math.random() * 3); co.style.transform = `rotateY(${turns[k] * 360 + (c[k] === 3 ? 0 : 180)}deg) rotateX(${360 * (1 + (turns[k] % 2))}deg)`; });
+        $(".ic-sum").textContent = "";
+        await sleep(1200);
+      } else {
+        coins.forEach((co, k) => { co.style.transition = "none"; co.style.transform = `rotateY(${c[k] === 3 ? 0 : 180}deg)`; turns[k] = 0; });
+        void el.offsetWidth; coins.forEach(co => co.style.transition = "");
+      }
+      $(".ic-sum").textContent = `${c.join(" + ")} = ${U.lt[v]}`;
+      setLine(vals.length, v); vals.push(v);
+      if (anim) await sleep(500);
+    }
+    function lineText(n, i){ return T.h[n][3 + i] || R.h[n][3 + i]; }
+    function result(){
+      const bits = vals.map(v => (v === 7 || v === 9) ? 1 : 0), n1 = icNum(bits);
+      const chIdx = vals.map((v, i) => (v === 6 || v === 9) ? i : -1).filter(i => i >= 0);
+      const bits2 = bits.map((b, i) => chIdx.includes(i) ? 1 - b : b), n2 = chIdx.length ? icNum(bits2) : 0;
+      const H = n => T.h[n] || R.h[n];
+      const q = $("textarea").value.trim();
+      const tri = b => `${esc(U.upper)}: ${esc(U.tri[b.slice(3).join("")])} · ${esc(U.lower)}: ${esc(U.tri[b.slice(0,3).join("")])}`;
+      let h = q ? `<p class="ic-q">«${esc(q)}»</p>` : "";
+      h += `<div class="ic-hexwrap">${icHexHtml(bits, vals.map(v => v === 9 ? "○" : v === 6 ? "×" : ""))}${n2 ? `<div class="ic-arrow">→</div>${icHexHtml(bits2)}` : ""}</div>`;
+      h += `<div class="ic-name">№${n1} ${esc(H(n1)[0])} — ${esc(H(n1)[1])}</div><div class="ic-tri">${tri(bits)}</div>`;
+      h += `<h3>${esc(U.general)}</h3><p>${esc(H(n1)[2])}</p>`;
+      if (!chIdx.length) h += `<p class="ic-q">${esc(U.noChange)}</p>`;
+      else {
+        h += `<h3>${esc(U.changing)}</h3>`;
+        if (chIdx.length === 6 && H(n1)[9]) h += `<div class="ic-line"><b>${esc(U.allChange)}</b>${esc(H(n1)[9].replace(/^[^:]*:\s*/, ""))}</div>`;
+        h += chIdx.map(i => `<div class="ic-line"><b>${esc(U.lines[i])} · ${esc(U.lt[vals[i]])}</b>${esc(lineText(n1, i))}</div>`).join("");
+        h += `<h3>${esc(U.becomes)}</h3><div class="ic-name">№${n2} ${esc(H(n2)[0])} — ${esc(H(n2)[1])}</div><div class="ic-tri">${tri(bits2)}</div><p>${esc(H(n2)[2])}</p><p class="ic-q">${esc(U.becomesNote)}</p>`;
+      }
+      $(".ic-res").innerHTML = h;
+      $(".ic-go").hidden = true; $(".ic-skip").hidden = true; $(".ic-new").hidden = false;
+      $(".ic-res").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    $(".ic-go").onclick = async () => {
+      if (busy || vals.length >= 6) return; busy = true;
+      await one(true); label(); $(".ic-skip").hidden = vals.length >= 6;
+      busy = false; if (vals.length === 6) result();
+    };
+    $(".ic-skip").onclick = async () => {
+      if (busy) return; busy = true;
+      while (vals.length < 6) { await one(false); await sleep(180); }
+      busy = false; result();
+    };
+    $(".ic-new").onclick = () => {
+      vals = []; $(".ic-res").innerHTML = ""; $(".ic-sum").textContent = ""; $("textarea").value = "";
+      $(".ic-build").innerHTML = [0,1,2,3,4,5].map(i => `<div class="ic-row"><span class="n">${i + 1}</span><div class="ic-empty"></div><span class="m"></span></div>`).join("");
+      $(".ic-go").hidden = false; $(".ic-new").hidden = true; label();
+    };
+  }
+
   const MAN_L = {
     ru: { open: "Открыть пособие", dl: "Скачать", close: "Закрыть", load: "Загрузка…", err: "Не удалось открыть пособие здесь. Нажмите «Скачать»" },
     kz: { open: "Құралды ашу", dl: "Жүктеп алу", close: "Жабу", load: "Жүктелуде…", err: "Құралды мұнда ашу мүмкін болмады. «Жүктеп алу» батырмасын басыңыз" },
@@ -428,12 +557,12 @@
     el.querySelector(".man-close").onclick = () => { view.hidden = true; openB.hidden = false; el.scrollIntoView({ block: "nearest" }); };
   }
 
-  const RUN = { kumalak: mountKumalak, mo: mountMo };
+  const RUN = { kumalak: mountKumalak, mo: mountMo, iching: mountIching };
   window.Oracle = {
     mountAll(root){
       (root || document).querySelectorAll("[data-oracle]").forEach(el => { if (el.dataset.done) return; el.dataset.done = 1; const f = RUN[el.dataset.oracle]; if (f) f(el); });
       (root || document).querySelectorAll("[data-manual]").forEach(el => { if (el.dataset.done) return; el.dataset.done = 1; mountManual(el); });
     },
-    _computeBig: computeBig, _splitPile: splitPile
+    _computeBig: computeBig, _splitPile: splitPile, _icNum: icNum
   };
 })();
