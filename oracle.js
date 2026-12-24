@@ -285,6 +285,11 @@
 .mo-sign{border:1px solid var(--gold,#f5d796);background:rgba(217,178,95,.10);border-radius:12px;padding:10px 14px;margin:10px 0}
 .mo-cat{display:grid;grid-template-columns:minmax(120px,34%) 1fr;gap:4px 14px;padding:8px 0;border-bottom:1px solid var(--line-soft,rgba(217,178,95,.22))}
 .mo-cat b{color:var(--gold,#f5d796);font-weight:normal}
+.mo-cat-h{display:block;color:var(--muted,#b9b3d6);font-size:.82em;line-height:1.35;margin-top:2px}
+.mo-mantra{margin:8px 0 4px;border:1px solid var(--line-soft,rgba(217,178,95,.25));border-radius:12px;padding:8px 12px}
+.mo-mantra summary{cursor:pointer;color:var(--gold,#f5d796)}
+.mo-mantra p{margin:8px 0 6px;font-size:.92em;opacity:.9}
+.mo-mantra-t{font-size:1.15em;letter-spacing:.08em;text-align:center;color:var(--gold,#f5d796);padding:4px 0}
 @media (max-width:520px){.mo-cat{grid-template-columns:1fr}}
 .mo-res ul{padding-left:20px;margin:6px 0}.mo-res li{margin:4px 0}
 .mo-disc{margin-top:18px;border:1px solid rgba(217,178,95,.4);border-radius:12px;padding:10px 14px;color:var(--muted,#c3b9e6);font-size:14px}
@@ -297,6 +302,7 @@
     el.innerHTML = `<div class="mo">
       <div class="mo-hint">${esc(U.hint)}</div>
       <textarea maxlength="300" placeholder="${esc(U.question)}"></textarea>
+      ${U.mantra ? `<details class="mo-mantra"><summary>🙏 ${esc(U.mantraTitle)}</summary><p>${esc(U.mantraNote)}</p><div class="mo-mantra-t">${esc(U.mantra)}</div></details>` : ""}
       <div class="mo-stage">
         <div class="mo-scene"><div class="mo-cube">${MO_FACES.map((k, i) => `<div class="mo-face f${i}">${esc(T.syl[k].n)}</div>`).join("")}</div></div>
         <div class="mo-slots"><div class="mo-slot">${esc(U.first)}<b class="s1"></b></div><div class="mo-slot">${esc(U.second)}<b class="s2"></b></div></div>
@@ -320,7 +326,7 @@
       let h = q ? `<p class="mo-q">«${esc(q)}»</p>` : "";
       h += `<div class="mo-name">${esc(syl(f))} · ${esc(syl(s2))} — ${esc(a[0])}</div><p>${esc(a[1])}</p>`;
       h += `<div class="mo-sign">✨ ${esc(U.sign)}: ${esc(a[2])}</div>`;
-      h += T.cats.map((c, i) => `<div class="mo-cat"><b>${esc(c)}</b><div>${esc(a[3 + i])}</div></div>`).join("");
+      h += T.cats.map((c, i) => `<div class="mo-cat"><b>${esc(c)}${T.hints && T.hints[i] ? ` <span class="mo-cat-h">(${esc(T.hints[i])})</span>` : ""}</b><div>${esc(a[3 + i])}</div></div>`).join("");
       h += `<p class="mo-q" style="margin-top:10px">${esc(U.alt)}: ${esc(a[14])}</p>`;
       const notes = [];
       [f, s2].forEach(k => { const x = T.syl[k]; notes.push(`<b>${esc(x.n)}</b> — ${esc(U.element)}: ${esc(x.el)}; ${esc(U.color)}: ${esc(x.col)}; ${esc(U.dir)}: ${esc(x.dir)}; ${esc(x.act)}`); });
@@ -363,11 +369,63 @@
     };
   }
 
+  const MAN_L = {
+    ru: { open: "Открыть пособие", dl: "Скачать", close: "Закрыть", load: "Загрузка…", err: "Не удалось открыть пособие здесь. Нажмите «Скачать»" },
+    kz: { open: "Құралды ашу", dl: "Жүктеп алу", close: "Жабу", load: "Жүктелуде…", err: "Құралды мұнда ашу мүмкін болмады. «Жүктеп алу» батырмасын басыңыз" },
+    uz: { open: "Қўлланмани очиш", dl: "Юклаб олиш", close: "Ёпиш", load: "Юкланмоқда…", err: "Қўлланмани бу ерда очиб бўлмади. «Юклаб олиш» тугмасини босинг" }
+  };
+  let pdfjsP = null;
+  function loadPdfJs(){
+    if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    if (pdfjsP) return pdfjsP;
+    const base = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/";
+    pdfjsP = new Promise((ok, bad) => {
+      const sc = document.createElement("script"); sc.src = base + "pdf.min.js";
+      sc.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = base + "pdf.worker.min.js"; ok(window.pdfjsLib); };
+      sc.onerror = () => { pdfjsP = null; bad(new Error("pdfjs")); };
+      document.head.appendChild(sc);
+    });
+    return pdfjsP;
+  }
   function mountManual(el){
-    const lang = ctx().lang || "ru", id = el.dataset.manual;
-    const SRC = { kumalak: window.KUMALAK_TEXTS, mo: window.MO_TEXTS, iching: window.ICHING_TEXTS }[id] || window.KUMALAK_TEXTS;
-    const T = SRC[lang] || SRC.ru;
-    el.innerHTML = `<p><a class="btn" style="text-decoration:none" href="${esc(id)}-manual-${esc(lang)}.pdf" target="_blank" rel="noopener" download>📄 ${esc(T.ui.manual)}</a></p>`;
+    const lang = ctx().lang || "ru", id = el.dataset.manual, L = MAN_L[lang] || MAN_L.ru;
+    const url = `${id}-manual-${lang}.pdf`;
+    el.innerHTML = `<div class="man-btns" style="display:flex;gap:10px;flex-wrap:wrap;margin:6px 0">
+        <button class="btn man-open">📖 ${esc(L.open)}</button>
+        <a class="btn ghost" style="text-decoration:none" href="${esc(url)}" download>⬇️ ${esc(L.dl)}</a>
+      </div>
+      <div class="man-view" hidden style="margin-top:10px">
+        <div class="man-pages" style="display:flex;flex-direction:column;gap:12px;align-items:center"></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:12px">
+          <button class="btn ghost man-close">✕ ${esc(L.close)}</button>
+          <a class="btn" style="text-decoration:none" href="${esc(url)}" download>⬇️ ${esc(L.dl)}</a>
+        </div>
+      </div>`;
+    const view = el.querySelector(".man-view"), pages = el.querySelector(".man-pages"), openB = el.querySelector(".man-open");
+    let done = false;
+    openB.onclick = async () => {
+      view.hidden = false; openB.hidden = true;
+      if (done) return;
+      pages.innerHTML = `<p>${esc(L.load)}</p>`;
+      try {
+        const lib = await loadPdfJs();
+        const doc = await lib.getDocument(url).promise;
+        pages.innerHTML = "";
+        const w = Math.min(pages.clientWidth || 600, 900), dpr = Math.min(window.devicePixelRatio || 1, 2);
+        for (let n = 1; n <= doc.numPages; n++) {
+          const pg = await doc.getPage(n), v0 = pg.getViewport({ scale: 1 });
+          const sc = w / v0.width, vp = pg.getViewport({ scale: sc * dpr });
+          const c = document.createElement("canvas"); c.width = vp.width; c.height = vp.height;
+          c.style.cssText = `width:${w}px;max-width:100%;height:auto;border-radius:8px;box-shadow:0 4px 18px rgba(0,0,0,.35);background:#fff`;
+          pages.appendChild(c);
+          await pg.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+        }
+        done = true;
+      } catch (e) {
+        pages.innerHTML = `<iframe src="${esc(url)}" style="width:100%;height:80vh;border:0;border-radius:8px;background:#fff"></iframe><p style="font-size:.9em;opacity:.8">${esc(L.err)}</p>`;
+      }
+    };
+    el.querySelector(".man-close").onclick = () => { view.hidden = true; openB.hidden = false; el.scrollIntoView({ block: "nearest" }); };
   }
 
   const RUN = { kumalak: mountKumalak, mo: mountMo };
